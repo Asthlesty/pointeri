@@ -1,0 +1,135 @@
+<!DOCTYPE html>
+<html lang="ro"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Pointer Quest (Phaser)</title>
+<style>
+:root{--bg:#0f1a13;--fg:#fdf6e3;--panel:#241810;--acc:#f5c542;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#0f1a13}}
+:root[data-theme="dark"]{--bg:#0f1a13}
+html,body{height:100%;margin:0}
+body{background:var(--bg);color:var(--fg);font-family:system-ui,sans-serif;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;user-select:none;-webkit-user-select:none;touch-action:manipulation;overflow:hidden}
+#bar,#wrap{width:min(100%,960px,calc((100dvh - 120px)*1.538))}
+#bar{display:flex;gap:8px;align-items:center;flex-wrap:wrap;font-size:clamp(11px,2.4vw,15px);background:var(--panel);border:2px solid var(--acc);border-radius:6px;padding:5px 8px;box-sizing:border-box}
+#obj{flex:1;min-width:140px;font-weight:600}#pips{color:var(--acc);letter-spacing:2px}
+#inv{background:#f3e3b5;color:#3a2a1c;border:2px solid #8b5a2b;border-radius:3px;padding:2px 6px;font-weight:700;cursor:pointer;display:none}
+#wrap{position:relative}#g{width:100%;aspect-ratio:320/208;background:#000;border:3px solid #000;box-sizing:border-box}
+#g canvas{image-rendering:pixelated}
+#dlg{position:absolute;left:8px;right:8px;bottom:8px;background:rgba(36,24,16,.95);border:3px solid var(--acc);border-radius:6px;padding:8px 12px;font-size:clamp(12px,2.7vw,19px);line-height:1.35;display:none;cursor:pointer}
+#dlg b,#dlg i{color:var(--acc);font-style:normal}#dlg i{float:right}
+#hint{position:absolute;bottom:8px;left:50%;transform:translateX(-50%);background:rgba(36,24,16,.9);border:2px solid var(--acc);border-radius:20px;padding:3px 12px;font-size:clamp(11px,2.4vw,15px);display:none;white-space:nowrap}
+#toast{position:absolute;top:10px;left:8px;background:var(--acc);color:#241810;font-weight:800;border-radius:6px;padding:5px 12px;display:none;font-size:clamp(12px,2.8vw,18px)}
+.scr{position:absolute;inset:0;background:rgba(15,26,19,.94);display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:14px;gap:10px;overflow:auto;font-size:clamp(12px,2.6vw,18px);line-height:1.4}
+.scr h1,.scr h2{margin:0;color:var(--acc);font-size:clamp(18px,4.5vw,32px)}.scr p{margin:0;max-width:34em}
+.go{background:var(--acc);color:#241810;border:0;border-radius:6px;padding:8px 20px;font-weight:800;font:inherit;cursor:pointer}
+#pad{display:none;width:min(100%,960px);justify-content:space-between;align-items:center;padding:0 14px;box-sizing:border-box}
+@media (pointer:coarse){#pad{display:flex}#bar,#wrap{width:min(100%,calc((100dvh - 250px)*1.538))}}
+#dp{display:grid;grid-template-columns:repeat(3,48px);grid-template-rows:repeat(3,48px);gap:3px}
+#dp button,#eb{background:var(--panel);color:var(--acc);border:2px solid var(--acc);border-radius:10px;font-size:22px;font-weight:800;touch-action:none}
+#eb{width:78px;height:78px;border-radius:50%;font-size:30px}
+</style></head><body>
+<div id="bar"><span id="obj"></span><span id="pips"></span><span id="inv">📜 ADRESA C</span></div>
+<div id="wrap"><div id="g"></div><div id="toast"></div><div id="hint"></div><div id="dlg"></div>
+<div id="title" class="scr"><h1>POINTER QUEST</h1><p>Bine ai venit în Satul Adreselor! În acest sat, fiecare casă are o adresă și fiecare casă poate păstra lucruri diferite. Explorează satul și descoperă cum poți găsi un obiect folosind doar adresa locului în care se află!</p><p style="opacity:.8">W A S D sau săgeți · E = interacțiune</p><button class="go" id="start">Începe aventura</button></div>
+<div id="end" class="scr" style="display:none"><h2>FELICITĂRI! AI DESCOPERIT CE ESTE UN POINTER!</h2><p style="font-size:1.6em">📜 ADRESA C → 🏠 Casa C → 🐸</p><p>Un pointer este o variabilă specială care păstrează adresa de memorie a unei alte variabile sau a unui obiect. Cu ajutorul acelei adrese, putem găsi și accesa informația aflată acolo.</p><button class="go" id="again">Joacă din nou</button></div></div>
+<div id="pad"><div id="dp"><span></span><button data-k="up">▲</button><span></span><button data-k="left">◀</button><span></span><button data-k="right">▶</button><span></span><button data-k="down">▼</button><span></span></div><button id="eb">E</button></div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/phaser/3.80.1/phaser.min.js"></script>
+<script>
+const T=16,MW=40,MH=26,$=s=>document.querySelector(s);
+const hs=(x,y)=>{let n=x*374761393+y*668265263;n=(n^(n>>13))*1274126177;return((n^(n>>16))>>>0)%100};
+const houses=[{k:"A",x:5,y:16,wall:0xe8c27a,roof:0xb8452f},{k:"B",x:29,y:3,wall:0xb9d6e8,roof:0x3b6fd6},{k:"C",x:29,y:16,wall:0xe8b9c9,roof:0x7a2f9e}];
+const MIRA={x:270,y:222},PAD={};
+const PL={skin:0xf1c27d,hat:0x2e8b57,shirt:0x3b6fd6,pants:0x5a3b22},MI={skin:0xf1c27d,hat:0xe0528a,shirt:0xa64ad6,pants:0x7a2f9e,long:1};
+const PAL={r:0xe03a3a,g:0x4caf50,b:0x6b4423,w:0xffffff,c:0x5de0f5,C:0x2aa0c8,y:0xffd23f,k:0x111111};
+const SPR={apple:["....bg..","..rrbrr.",".rrrrrrr",".rwrrrrr",".rwrrrrr",".rrrrrrr","..rrrrr.","...rr..."],diamond:["..cccc..",".cwwccC.","cwcccccC","cccccccC",".ccccCC.","..cCCC..","...CC...","........"],star:["...yy...","...yy...","yyyyyyyy",".yyyyyy.","..yyyy..",".yyyyyy.",".yy..yy.","yy....yy"],frog:["..ww.ww.",".wkw.wkw","gggggggg","gggggggg","grrrrrrg","gggggggg",".gg..gg.","gg....gg"]};
+const OBJ=["","Misiunea 1: Mergi la casa cu adresa B.","Misiunea 2: Întoarce-te la Mira, lângă fântână.","Misiunea 3: Urmează indicația de pe bilețel și găsește casa C.","Întoarce-te la Mira.","Misiunea 4: Mergi la casa C și apasă E înăuntru.","Vorbește din nou cu Mira.","Ai descoperit pointerul!"],PIPS=[0,0,1,2,3,3,4,4];
+let step=1,note=false,playing=false,inside=null,dlg=null,shown=0,S,player,lastSave=0;
+/* ---------- UI + poveste (HTML) ---------- */
+const save=()=>{try{localStorage.setItem("pqp",JSON.stringify({step,x:player.x,y:player.y}))}catch(e){}};
+const loadS=()=>{try{const s=JSON.parse(localStorage.getItem("pqp"));return s&&s.step<7?s:null}catch(e){return null}};
+function ui(){$("#obj").textContent=OBJ[step];const n=PIPS[step];$("#pips").textContent="●".repeat(n)+"○".repeat(4-n);$("#inv").style.display=note?"inline-block":"none";if(S)S.placeBang()}
+function toast(t){const e=$("#toast");e.textContent=t;e.style.display="block";clearTimeout(toast.t);toast.t=setTimeout(()=>e.style.display="none",2200)}
+function setStep(n){step=n;note=n>=3;if(PIPS[n]>shown){shown=PIPS[n];if(n<7)toast("★ Misiune îndeplinită! "+shown+"/4")}ui();save()}
+function say(name,lines,cb){dlg={name,lines,i:0,cb};showDlg()}
+function showDlg(){const e=$("#dlg");e.style.display="block";e.innerHTML="";if(dlg.name){const n=document.createElement("b");n.textContent=dlg.name+": ";e.append(n)}e.append(document.createTextNode(dlg.lines[dlg.i]));const i=document.createElement("i");i.textContent="E ▼";e.append(i)}
+function advance(){if(!dlg)return;if(++dlg.i>=dlg.lines.length){const cb=dlg.cb;dlg=null;$("#dlg").style.display="none";cb&&cb()}else showDlg()}
+$("#dlg").onclick=advance;
+$("#inv").onclick=()=>{if(!dlg)say("Bilețel",["ADRESA C","Bilețelul nu este obiectul. El păstrează doar adresa: ne arată unde să mergem."])};
+function talkMira(){const m="Mira";
+ if(step==1)say(m,["Salut, explorator! În sat, fiecare casă are o adresă scrisă pe un indicator.","Explorează drumurile și caută casa cu adresa B!"]);
+ else if(step==2)say(m,["Am găsit un bilețel misterios. Pe el scrie doar o literă: C. Oare ce înseamnă?","Poftim, ia-l! Pe el scrie: „ADRESA C”.","Bilețelul nu este obiectul pe care îl căutăm. El doar ne spune unde să mergem!"],()=>setStep(3));
+ else if(step==3)say(m,["Deschide bilețelul din inventar și vezi unde te trimite!"]);
+ else if(step==4)say(m,["Hai să încercăm ceva! Dacă schimbăm obiectul din casa C, oare se schimbă și adresa casei?","Mergi la casa C, intră și apasă E."],()=>setStep(5));
+ else if(step==5)say(m,["Mergi la casa C și apasă E înăuntru. Bilețelul îți amintește adresa!"]);
+ else if(step==6)say(m,["Bilețelul arată tot spre casa C, chiar dacă obiectul din interior s-a schimbat.","Ai reușit să descoperi secretul! În informatică, un astfel de bilețel care păstrează adresa unui loc ne amintește de un POINTER!"],()=>{setStep(7);$("#end").style.display="flex"});
+ else $("#end").style.display="flex"}
+function enter(k){inside=k;S.showInterior(k);const nm={A:"un măr",B:"un diamant",C:step>=6?"o broscuță":"o stea"}[k];
+ if(k=="B"&&step==1)say("",["Înăuntru descoperi un diamant!","Bravo! Ai găsit diamantul. Casa B este locul în care se află diamantul. Fiecare obiect se află într-un anumit loc."],()=>setStep(2));
+ else if(k=="C"&&step==3)say("",["Înăuntru descoperi o stea!","Ai reușit! Bilețelul nu era steaua. El doar te-a ajutat să găsești casa în care se afla steaua."],()=>setStep(4));
+ else if(k=="C"&&step==5)say("",["În casa C se află încă steaua. Apasă E ca să schimbi obiectul din casă!"]);
+ else say("",["Casa "+k+": aici se află "+nm+"."])}
+function swap(){setStep(6);S.objSpr.setTexture("frog");say("",["Privește! În casa C se află acum o broscuță. Dar casa are în continuare aceeași adresă: C!"])}
+const feet=()=>[player.x,player.y+8],doorOf=h=>[(h.x+3)*T,(h.y+4)*T+8];
+const nearMira=()=>Math.hypot(feet()[0]-MIRA.x,feet()[1]-MIRA.y)<30;
+const nearHouse=()=>houses.find(h=>{const d=doorOf(h);return Math.hypot(feet()[0]-d[0],feet()[1]-d[1])<28});
+function pressE(){if(!playing)return;if(dlg){advance();return}
+ if(inside){if(inside=="C"&&step==5)swap();else{inside=null;S.int.setVisible(false)}return}
+ if(nearMira())talkMira();else{const h=nearHouse();if(h)enter(h.k)}}
+function reset(){try{localStorage.removeItem("pqp")}catch(e){}step=1;note=false;shown=0;player.setPosition(312,262);inside=null;S.int.setVisible(false);dlg=null;$("#dlg").style.display="none";$("#end").style.display="none";ui()}
+/* ---------- scena Phaser ---------- */
+class Play extends Phaser.Scene{
+ person(name,p){const q=this.make.graphics({add:false}),R=(c,x,y,w,h)=>q.fillStyle(c).fillRect(x,y,w,h);
+  R(p.pants,3,12,3,4);R(p.pants,7,12,3,4);R(p.shirt,2,7,8,6);R(p.skin,0,8,2,4);R(p.skin,10,8,2,4);R(p.skin,2,1,8,7);R(p.hat,1,0,10,3);if(p.long){R(p.hat,1,3,2,7);R(p.hat,9,3,2,7)}R(0x222222,4,5,1,2);R(0x222222,7,5,1,2);q.generateTexture(name,12,16);q.destroy()}
+ create(){S=this;const g=this.add.graphics(),R=(c,x,y,w,h)=>g.fillStyle(c).fillRect(x,y,w,h);
+  this.person("pl",PL);this.person("mi",MI);
+  Object.keys(SPR).forEach(n=>{const q=this.make.graphics({add:false});SPR[n].forEach((r,j)=>[...r].forEach((ch,i)=>{if(ch!=".")q.fillStyle(PAL[ch]).fillRect(i,j,1,1)}));q.generateTexture(n,8,8);q.destroy()});
+  const tg=this.make.graphics({add:false}),TR=(c,x,y,w,h)=>tg.fillStyle(c).fillRect(x,y,w,h);
+  TR(0x6b4423,7,16,4,8);TR(0x2f7d32,2,2,14,14);TR(0x2f7d32,0,6,18,8);TR(0x43a047,4,2,8,4);TR(0x1f5f24,10,10,6,5);tg.generateTexture("tree",18,24);tg.destroy();
+  /* harta */
+  const kind=[...Array(MH)].map(()=>Array(MW).fill(0)),fill=(a,b,c,d)=>{for(let y=b;y<=d;y++)for(let x=a;x<=c;x++)kind[y][x]=1};
+  fill(19,7,20,21);fill(19,7,34,8);fill(5,20,34,21);
+  const walls=this.physics.add.staticGroup(),wall=(x,y,w,h)=>walls.add(this.add.zone(x+w/2,y+h/2,w,h));
+  for(let y=0;y<MH;y++)for(let x=0;x<MW;x++){const p=kind[y][x],r=hs(x,y);R(p?0xdcc08a:((x+y)%2?0x5fae4a:0x58a644),x*T,y*T,T,T);R(p?0xc9a96f:0x4a9438,x*T+r%12,y*T+(r*3)%13,2,2);
+   if(p)continue;const inH=houses.some(h=>x>=h.x&&x<h.x+6&&y>=h.y&&y<h.y+4),nh=houses.some(h=>x>=h.x-1&&x<=h.x+6&&y>=h.y-1&&y<=h.y+4),well=x>=23&&x<25&&y>=12&&y<14;if(inH||well)continue;
+   const edge=!x||!y||x==MW-1||y==MH-1,clear=Math.abs(x-17)<4&&Math.abs(y-14)<4||Math.abs(x-23)<3&&Math.abs(y-12)<4;
+   if(edge||(!nh&&!clear&&r<15)){this.add.image(x*T+8,y*T+16,"tree").setOrigin(.5,1).setDepth(y*T+16);wall(x*T,y*T,T,T)}
+   else if(hs(x+99,y+7)<12){R([0xff6b9d,0xffffff,0xffd23f,0xb48cff][r%4],x*T+5,y*T+6,3,3);R(0xffd23f,x*T+10,y*T+10,2,2)}}
+  houses.forEach(h=>{const X=h.x*T,Y=h.y*T;R(h.wall,X,Y+22,96,42);R(h.roof,X-4,Y,104,24);R(0x5a3b22,X+40,Y+38,16,26);R(0xf5c542,X+52,Y+50,2,2);[8,72].forEach(w=>{R(0x5a3b22,X+w,Y+32,16,14);R(0x9fd8ff,X+w+2,Y+34,12,10)});R(0xffffff,X+34,Y+25,28,11);
+   this.add.text(X+48,Y+31,h.k,{font:"bold 11px monospace",color:"#000"}).setOrigin(.5).setDepth(1);wall(X,Y,96,64)});
+  R(0x8a8a8a,23*T,12*T+2,32,30);R(0x3b8fd6,23*T+5,12*T+8,22,14);R(0xb8452f,23*T-2,12*T-14,36,5);wall(23*T,12*T,32,32);
+  g.setDepth(0);
+  /* personaje */
+  player=this.physics.add.sprite(312,262,"pl").setSize(8,6).setOffset(2,10);this.physics.add.collider(player,walls);
+  this.mira=this.physics.add.staticImage(MIRA.x,MIRA.y-8,"mi").setDepth(MIRA.y);this.mira.body.setSize(10,6).setOffset(1,10);this.physics.add.collider(player,this.mira);
+  this.tweens.add({targets:this.mira,scaleY:1.06,yoyo:true,repeat:-1,duration:600});
+  /* semnul ! */
+  this.bang=this.add.text(0,0,"!",{font:"bold 16px monospace",color:"#ffd23f",stroke:"#000",strokeThickness:3}).setOrigin(.5).setDepth(9999);
+  this.tweens.add({targets:this.bang,y:"-=4",yoyo:true,repeat:-1,duration:350});
+  /* interior (container fix pe ecran) */
+  const ig=this.make.graphics({add:false}),IR=(c,x,y,w,h)=>ig.fillStyle(c).fillRect(x,y,w,h);
+  IR(0xc9a37a,0,0,320,96);IR(0x8b5a2b,0,96,320,112);IR(0x3a2a1c,0,92,320,5);IR(0x5a3b22,30,24,40,36);IR(0x9fd8ff,33,27,34,30);IR(0xffffff,120,14,80,26);IR(0x5a3b22,116,150,6,30);IR(0x5a3b22,198,150,6,30);IR(0xa06a3a,106,132,108,22);IR(0x5a3b22,144,186,32,22);
+  this.plate=this.add.text(160,27,"",{font:"bold 16px monospace",color:"#000"}).setOrigin(.5);
+  this.objSpr=this.add.image(160,100,"apple").setScale(8);this.tweens.add({targets:this.objSpr,y:"+=4",yoyo:true,repeat:-1,duration:700});
+  this.int=this.add.container(0,0,[ig.setDepth(0),this.plate,this.objSpr]).setScrollFactor(0).setDepth(100000).setVisible(false);
+  /* camere */
+  const cam=this.cameras.main;cam.setBounds(0,0,MW*T,MH*T).startFollow(player,true).setRoundPixels(true);
+  this.mini=this.cameras.add(236,4,80,52).setZoom(.125).setBounds(0,0,MW*T,MH*T).centerOn(MW*T/2,MH*T/2).setBackgroundColor(0x3a7a30);this.mini.ignore([this.int,this.bang]);
+  /* taste */
+  this.k=this.input.keyboard.addKeys("W,A,S,D,UP,DOWN,LEFT,RIGHT");
+  ["E","ENTER","SPACE"].forEach(n=>this.input.keyboard.on("keydown-"+n,pressE));
+  ui()}
+ placeBang(){if(!this.bang)return;const h=houses[step==1?1:2],m=step%2==0||step==6;this.bang.setVisible(step<7&&playing).setPosition(m?MIRA.x:(h.x+3)*T,m?MIRA.y-30:h.y*T-12)}
+ showInterior(k){this.int.setVisible(true);this.plate.setText("CASA "+k);this.objSpr.setTexture(k=="A"?"apple":k=="B"?"diamond":step>=6?"frog":"star")}
+ update(t){const k=this.k;let dx=(k.RIGHT.isDown||k.D.isDown||PAD.right?1:0)-(k.LEFT.isDown||k.A.isDown||PAD.left?1:0),dy=(k.DOWN.isDown||k.S.isDown||PAD.down?1:0)-(k.UP.isDown||k.W.isDown||PAD.up?1:0);
+  if(!playing||dlg||inside)dx=dy=0;
+  player.setVelocity(dx,dy);if(dx||dy){player.body.velocity.normalize().scale(72);if(dx)player.setFlipX(dx<0);player.setScale(1,1+.06*Math.sin(t/55));if(t-lastSave>1500){lastSave=t;save()}}else player.setScale(1);
+  player.setDepth(player.y+8);this.placeBang();
+  const h=$("#hint");let tx="";if(playing&&!dlg){if(inside)tx=inside=="C"&&step==5?"E: schimbă obiectul":"E: ieși din casă";else if(nearMira())tx="E: vorbește cu Mira";else{const n=nearHouse();if(n)tx="E: intră în casa "+n.k}}
+  h.style.display=tx?"block":"none";h.textContent=tx}}
+new Phaser.Game({type:Phaser.AUTO,parent:"g",width:320,height:208,pixelArt:true,backgroundColor:"#000",physics:{default:"arcade"},scale:{mode:Phaser.Scale.FIT,autoCenter:Phaser.Scale.CENTER_BOTH},scene:Play});
+/* ---------- butoane ---------- */
+const sv=loadS();if(sv)$("#start").textContent="Continuă aventura";
+$("#start").onclick=()=>{if(sv){step=sv.step;note=step>=3;shown=PIPS[step];player.setPosition(sv.x,sv.y)}$("#title").style.display="none";playing=true;ui()};
+$("#again").onclick=()=>{reset();playing=true;ui()};
+document.querySelectorAll("#dp button").forEach(B=>{const k=B.dataset.k;B.addEventListener("pointerdown",e=>{e.preventDefault();PAD[k]=1});["pointerup","pointerleave","pointercancel"].forEach(n=>B.addEventListener(n,()=>PAD[k]=0))});
+$("#eb").addEventListener("pointerdown",e=>{e.preventDefault();pressE()});
+</script></body></html>
